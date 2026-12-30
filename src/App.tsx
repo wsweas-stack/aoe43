@@ -14,6 +14,18 @@ import {
 } from './data/content';
 import type { Article, PageMeta } from './data/content';
 import FloatingChatbot, { ChatIcon } from './components/FloatingChatbot';
+import { usePublicApi } from './hooks/usePublicApi';
+import {
+  publicMediaUrl,
+  type PublicArticle,
+  type PublicCompany,
+  type PublicEvent,
+  type PublicHome,
+  type PublicLibraryItem,
+  type PublicOpinion,
+  type PublicPartner,
+  type PublicPage,
+} from './lib/publicApi';
 
 const HeroOrb = lazy(() => import('./components/HeroOrb'));
 
@@ -37,6 +49,51 @@ const visualPhotos: Record<string, string> = {
   orbit: photos.studio, idea: photos.collage, future: photos.team, wave: photos.gallery,
   network: photos.studio, signal: photos.tech, art: photos.gallery, ornament: photos.art, book: photos.bookRow
 };
+
+function articleFromApi(item: PublicArticle, index = 0): Article {
+  return {
+    title: item.title,
+    category: item.category || undefined,
+    href: `/${item.slug}/`,
+    number: String(index + 1).padStart(2, '0'),
+    visual: ['orbit', 'idea', 'future', 'wave'][index % 4],
+    answer: item.answer || undefined,
+  };
+}
+
+function companyFromApi(item: PublicCompany, index = 0): Article {
+  return {
+    title: item.name,
+    href: '/شركاتنا/',
+    number: String(index + 1).padStart(2, '0'),
+    visual: ['orbit', 'idea', 'future'][index % 3],
+    answer: item.description || undefined,
+  };
+}
+
+function opinionFromApi(item: PublicOpinion) {
+  return {
+    quote: item.quote,
+    summary: item.summary || item.quote,
+    name: item.author_name,
+    role: item.role || '',
+    initials: item.author_name.trim().charAt(0) || 'أ',
+    image: publicMediaUrl(item.portrait) || '',
+  };
+}
+
+function partnerLogoFromApi(item: PublicPartner) {
+  return {
+    src: publicMediaUrl(item.logo) || '/images/partners/partner-1.png',
+    alt: item.name,
+  };
+}
+
+function ApiStateLine({ loading, error }: { loading: boolean; error: string | null }) {
+  if (loading) return <div className="api-status api-status--loading" role="status">جارٍ تحميل المحتوى المنشور...</div>;
+  if (error) return <div className="api-status api-status--error" role="status">تعذر تحميل المحتوى الحي؛ يتم عرض النسخة المحلية المؤقتة.</div>;
+  return null;
+}
 
 function PhotoImage({ photo, alt, className = '', priority = false, sizes = '(max-width: 700px) 90vw, 45vw' }: { photo: string; alt: string; className?: string; priority?: boolean; sizes?: string }) {
   const sized = (width: number) => photo.replace(/w=\d+/, `w=${width}`).replace(/q=\d+/, 'q=76');
@@ -114,7 +171,7 @@ function Counter({ label, value = 1 }: { label: string; value?: number }) {
 function BrandWordmark() {
   return (
     <a className="brand-wordmark" href="/" aria-label="الاقتصاد البرتقالي العربي - الرئيسية">
-      <img className="brand-wordmark__logo" src="/images/لوجو-الاقتصاد.png" alt="الاقتصاد البرتقالي العربي" />
+      <img className="brand-wordmark__logo" src="/images/لوجو-الاقتصاد.png" alt="الاقتصاد البرتقالي العربي" width="240" height="80" />
     </a>
   );
 }
@@ -200,7 +257,7 @@ function ArticleVisual({ type = 'orbit', className = '' }: { type?: string; clas
   );
 }
 
-function ArticleCard({ article, compact = false, index = 0, showNumber = true }: { article: Article; compact?: boolean; index?: number; showNumber?: boolean }) {
+const ArticleCard = React.memo(function ArticleCard({ article, compact = false, index = 0, showNumber = true }: { article: Article; compact?: boolean; index?: number; showNumber?: boolean }) {
   const visual = article.visual || ['orbit', 'idea', 'future'][index % 3];
   const image = visualPhotos[visual] || photos.studio;
   return (
@@ -216,7 +273,7 @@ function ArticleCard({ article, compact = false, index = 0, showNumber = true }:
       </div>
     </a>
   );
-}
+});
 
 function NativeSlider({ children, label = 'محتوى متحرك', className = '' }: React.PropsWithChildren<{ label?: string; className?: string }>) {
   const sliderRef = useRef<HTMLDivElement | null>(null);
@@ -403,20 +460,28 @@ function CultureGallery({ items }: { items: Article[] }) {
   );
 }
 
-function Hero() {
+function Hero({ home }: { home: PublicHome | null }) {
+  const description = home?.settings?.site_description || siteDescription;
+  const apiStats = home?.statistics?.slice(0, 4) || [];
   return (
     <section className="hero-section" aria-labelledby="hero-title">
       <div className="hero-shell shell">
         <div className="hero-copy">
           <Reveal delay={80}><h1 id="hero-title" dir="rtl" lang="ar">نحو اقتصاد عربي<br /><em>قائم على الإبداع</em></h1></Reveal>
-          <Reveal delay={160}><p className="hero-description">{siteDescription}</p></Reveal>
+          <Reveal delay={160}><p className="hero-description">{description}</p></Reveal>
           <Reveal delay={220} className="hero-cta"><ButtonLink href="/من-نحن/">اكتشف من نحن</ButtonLink></Reveal>
           <Reveal delay={260} className="hero-stats">
             <div className="stats-grid">
-              <Counter label="شريك دائم" value={50} />
-              <Counter label="دول عربية" value={10} />
-              <Counter label="مشروع ناشئ" value={200} />
-              <Counter label="مندوب ومبدع" value={250} />
+              {apiStats.length === 4 ? apiStats.map((stat) => (
+                <Counter key={stat.key} label={stat.label} value={stat.value} />
+              )) : (
+                <>
+                  <Counter label="شريك دائم" value={50} />
+                  <Counter label="دول عربية" value={10} />
+                  <Counter label="مشروع ناشئ" value={200} />
+                  <Counter label="مندوب ومبدع" value={250} />
+                </>
+              )}
             </div>
           </Reveal>
         </div>
@@ -453,13 +518,14 @@ function Wave() {
   );
 }
 
-function CompaniesSection() {
+function CompaniesSection({ items }: { items: PublicCompany[] }) {
+  const companies = items.length ? items.map(companyFromApi) : technologyArticles;
   return (
     <section className="section section--companies shell" id="our-companies">
       <Reveal><div className="section-topline"><SectionHeading kicker="شركاتنا" title="شركاتنا" number="01" /><ButtonLink href="/شركاتنا/" variant="outline" className="button--orange">عرض شركاتنا</ButtonLink></div></Reveal>
       <Reveal delay={100}>
         <div className="company-gallery" aria-label="مقالات الشركات والتكنولوجيا">
-          {technologyArticles.map((article, index) => <ArticleCard key={article.title} article={article} index={index} showNumber={false} />)}
+          {companies.map((article, index) => <ArticleCard key={article.title} article={article} index={index} showNumber={false} />)}
         </div>
       </Reveal>
     </section>
@@ -467,9 +533,14 @@ function CompaniesSection() {
 }
 
 function PressSection() {
-  const [lead, ...rest] = featuredArticles;
+  const press = usePublicApi<PublicArticle[]>('/articles?section=press&per_page=6');
+  const apiArticles = press.data?.map((item, index) => articleFromApi(item, index)) || [];
+  const source = apiArticles.length ? apiArticles : featuredArticles;
+  const [lead, ...rest] = source;
   return (
     <section className="section section--press shell" id="press">
+      {press.loading && <span className="api-loading-inline" role="status">جارٍ تحميل الصحافة...</span>}
+      {press.error && <span className="api-fallback-inline" role="status">تعذر تحميل الصحافة؛ يتم عرض المحتوى المحلي المؤقت.</span>}
       <Reveal><SectionHeading kicker="صحافة الاقتصاد البرتقالي" title="صحافة الاقتصاد البرتقالي" number="02"  /></Reveal>
       <div className="press-layout">
         <Reveal className="press-lead" delay={70}>
@@ -487,15 +558,16 @@ function PressSection() {
   );
 }
 
-function TechnologySection() {
+function TechnologySection({ items }: { items: PublicArticle[] }) {
   const [openAnswer, setOpenAnswer] = useState<number | null>(null);
+  const technology = items.length ? items.map((item, index) => articleFromApi(item, index)) : technologyArticles;
 
   return (
     <section className="section section--technology" id="technology">
       <div className="shell">
         <Reveal><div className="section-topline"><SectionHeading kicker="الابتكار والتكنولوجيا" title="الابتكار والتكنولوجيا" number="03" /></div></Reveal>
         <div className="tech-list">
-          {technologyArticles.map((article, index) => (
+          {technology.map((article, index) => (
             <Reveal key={article.title} delay={index * 90}>
               <article className="tech-item">
                 <button
@@ -531,29 +603,31 @@ function TechnologySection() {
   );
 }
 
-function CultureSection() {
+function CultureSection({ items }: { items: PublicArticle[] }) {
   const [visible, setVisible] = useState(3);
+  const culture = items.length ? items.map((item, index) => articleFromApi(item, index)) : cultureArticles;
   return (
     <section className="section section--culture shell" id="culture">
       <Reveal><SectionHeading kicker="الثقافة والفن" title="الثقافة والفن" number="04"  /></Reveal>
       <div className="culture-feature-grid">
-        {cultureArticles.slice(0, visible).map((article, index) => <Reveal key={article.title} delay={index * 90}><ArticleCard article={article} index={index} showNumber={false} /></Reveal>)}
+        {culture.slice(0, visible).map((article, index) => <Reveal key={article.title} delay={index * 90}><ArticleCard article={article} index={index} showNumber={false} /></Reveal>)}
       </div>
-      <Reveal className="culture-more"><button type="button" className="button button--outline" onClick={() => setVisible(visible === 3 ? cultureArticles.length : 3)}>{visible === 3 ? 'تحميل المزيد' : 'عرض أقل'}<span>＋</span></button></Reveal>
+      <Reveal className="culture-more"><button type="button" className="button button--outline" onClick={() => setVisible(visible === 3 ? culture.length : 3)}>{visible === 3 ? 'تحميل المزيد' : 'عرض أقل'}<span>＋</span></button></Reveal>
     </section>
   );
 }
 
-function OpinionsSection() {
+function OpinionsSection({ items }: { items: PublicOpinion[] }) {
   const [active, setActive] = useState(0);
   const [pending, setPending] = useState(0);
   const [flipping, setFlipping] = useState(false);
   const touchStart = useRef<number | null>(null);
-  const current = testimonials[active];
-  const nextAuthor = testimonials[pending];
+  const opinionItems = items.length ? items.map(opinionFromApi) : testimonials;
+  const current = opinionItems[active];
+  const nextAuthor = opinionItems[pending];
 
   const chooseAuthor = (index: number) => {
-    if (testimonials.length === 0 || index === active || flipping) return;
+    if (opinionItems.length === 0 || index === active || flipping) return;
     setPending(index);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setActive(index);
@@ -564,10 +638,10 @@ function OpinionsSection() {
   };
 
   useEffect(() => {
-    if (testimonials.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (opinionItems.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = window.setInterval(() => {
       if (!flipping) {
-        const index = (active + 1) % testimonials.length;
+        const index = (active + 1) % opinionItems.length;
         setPending(index);
         setFlipping(true);
       }
@@ -603,7 +677,7 @@ function OpinionsSection() {
     const distance = event.changedTouches[0].clientX - touchStart.current;
     touchStart.current = null;
     if (Math.abs(distance) < 45) return;
-    chooseAuthor(distance < 0 ? (active + 1) % testimonials.length : (active + testimonials.length - 1) % testimonials.length);
+    chooseAuthor(distance < 0 ? (active + 1) % opinionItems.length : (active + opinionItems.length - 1) % opinionItems.length);
   };
 
   return (
@@ -620,10 +694,10 @@ function OpinionsSection() {
         <div className="opinions-redesign__portrait">
           <div className={`opinions-redesign__portrait-card ${flipping ? 'is-flipping' : ''}`}>
             <div className="opinions-redesign__portrait-face opinions-redesign__portrait-face--front">
-              <img src={current.image} alt={current.name} />
+              <img src={current.image} alt={current.name} width="520" height="520" loading="lazy" decoding="async" />
             </div>
             <div className="opinions-redesign__portrait-face opinions-redesign__portrait-face--back">
-              <img src={nextAuthor.image} alt="" />
+              <img src={nextAuthor.image} alt="" width="520" height="520" loading="lazy" decoding="async" />
             </div>
           </div>
           <div className="opinions-redesign__texture" aria-hidden="true" />
@@ -640,9 +714,9 @@ function OpinionsSection() {
           </div>
         </div>
         <div className="opinions-redesign__thumbs" aria-label="اختيار مؤلف">
-          {testimonials.map((person, index) => (
+          {opinionItems.map((person, index) => (
             <button type="button" className={active === index ? 'is-active' : ''} onClick={() => chooseAuthor(index)} aria-label={`عرض رأي ${person.name}`} key={person.name}>
-              {person.image ? <img src={person.image} alt="" /> : <span>{person.initials}</span>}
+              {person.image ? <img src={person.image} alt="" width="88" height="88" loading="lazy" decoding="async" /> : <span>{person.initials}</span>}
             </button>
           ))}
         </div>
@@ -700,7 +774,7 @@ function LegacyOpinionsSection() {
           <div className="testimonial-content" key={active}>
             <p>“{current.summary || current.quote}”</p>
             <div className="testimonial-author">
-              {current.image ? <img className="avatar-orbit avatar-orbit--photo" src={current.image} alt={current.name} /> : <span className="avatar-orbit">{current.initials}</span>}
+              {current.image ? <img className="avatar-orbit avatar-orbit--photo" src={current.image} alt={current.name} width="84" height="84" loading="lazy" decoding="async" /> : <span className="avatar-orbit">{current.initials}</span>}
               <span><strong>{current.name}</strong><small>{current.role}</small></span>
             </div>
           </div>
@@ -715,7 +789,8 @@ function LegacyOpinionsSection() {
   );
 }
 
-function OpinionsBook() {
+function OpinionsBook({ items = [] }: { items?: PublicOpinion[] }) {
+  const opinionItems = items.length ? items.map(opinionFromApi) : testimonials;
   const [activeIndex, setActiveIndex] = useState(0);
   const [turning, setTurning] = useState<'next' | 'previous' | null>(null);
   const [drag, setDrag] = useState<{ direction: 'next' | 'previous'; progress: number } | null>(null);
@@ -745,7 +820,7 @@ function OpinionsBook() {
 
   const step = isMobile ? 1 : 2;
   const spread = Math.floor(activeIndex / 2);
-  const lastIndex = testimonials.length - 1;
+  const lastIndex = opinionItems.length - 1;
 
   const rustle = () => {
     try {
@@ -800,7 +875,7 @@ function OpinionsBook() {
   const renderPage = (item: typeof testimonials[number] | undefined, page: 'right' | 'left', folio: number) => item ? (
     <article className={`book-page book-page--${page}`}>
       <div className="book-page__author">
-        {item.image ? <img src={item.image} alt={item.name} /> : <span className="avatar-orbit">{item.initials}</span>}
+        {item.image ? <img src={item.image} alt={item.name} width="96" height="96" loading="lazy" decoding="async" /> : <span className="avatar-orbit">{item.initials}</span>}
         <div><strong>{item.name}</strong><small>{item.role}</small></div>
       </div>
       <span className="book-page__mark" aria-hidden="true">“</span>
@@ -812,9 +887,9 @@ function OpinionsBook() {
 
   const targetIndex = turning ? Math.max(0, Math.min(lastIndex, activeIndex + (turning === 'next' ? step : -step))) : activeIndex;
   const frontItem = turning === 'previous'
-    ? (isMobile ? testimonials[activeIndex] : testimonials[spread * 2])
-    : (isMobile ? testimonials[activeIndex] : testimonials[spread * 2 + 1]);
-  const backItem = isMobile ? testimonials[targetIndex] : testimonials[Math.floor(targetIndex / 2) * 2 + (turning === 'previous' ? 0 : 1)];
+    ? (isMobile ? opinionItems[activeIndex] : opinionItems[spread * 2])
+    : (isMobile ? opinionItems[activeIndex] : opinionItems[spread * 2 + 1]);
+  const backItem = isMobile ? opinionItems[targetIndex] : opinionItems[Math.floor(targetIndex / 2) * 2 + (turning === 'previous' ? 0 : 1)];
 
   const pointerDown = (event: React.PointerEvent<HTMLDivElement>, side?: 'left' | 'right') => {
     if (turningRef.current) return;
@@ -861,12 +936,12 @@ function OpinionsBook() {
         <div className="opinions-book__pages">
           {isMobile ? (
             <div className="book-mobile-page" data-mobile-direction="next" onPointerDown={(event) => pointerDown(event)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onClick={() => pageClick('next')}>
-              {renderPage(testimonials[activeIndex], 'right', activeIndex + 1)}
+              {renderPage(opinionItems[activeIndex], 'right', activeIndex + 1)}
             </div>
           ) : (
             <>
-              <div onPointerDown={(event) => pointerDown(event, 'right')} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onClick={() => pageClick('previous')}>{renderPage(testimonials[spread * 2], 'right', spread * 2 + 1)}</div>
-              <div onPointerDown={(event) => pointerDown(event, 'left')} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onClick={() => pageClick('next')}>{renderPage(testimonials[spread * 2 + 1], 'left', spread * 2 + 2)}</div>
+              <div onPointerDown={(event) => pointerDown(event, 'right')} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onClick={() => pageClick('previous')}>{renderPage(opinionItems[spread * 2], 'right', spread * 2 + 1)}</div>
+              <div onPointerDown={(event) => pointerDown(event, 'left')} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onClick={() => pageClick('next')}>{renderPage(opinionItems[spread * 2 + 1], 'left', spread * 2 + 2)}</div>
             </>
           )}
           {(turning || drag) && (
@@ -886,8 +961,8 @@ function OpinionsBook() {
         <button type="button" onClick={() => goTo('previous')} aria-label="الصفحة السابقة" disabled={!!turning || activeIndex <= 0}><span aria-hidden="true">‹</span></button>
         <div className="opinions-book-counter" aria-live="polite">
           {isMobile
-            ? `${activeIndex + 1} من ${testimonials.length}`
-            : `${spread * 2 + 1}${testimonials.length > 1 ? `–${Math.min(spread * 2 + 2, testimonials.length)}` : ''} من ${testimonials.length}`}
+            ? `${activeIndex + 1} من ${opinionItems.length}`
+            : `${spread * 2 + 1}${opinionItems.length > 1 ? `–${Math.min(spread * 2 + 2, opinionItems.length)}` : ''} من ${opinionItems.length}`}
         </div>
         <button type="button" onClick={() => goTo('next')} aria-label="الصفحة التالية" disabled={!!turning || activeIndex >= lastIndex}><span aria-hidden="true">›</span></button>
       </div>
@@ -895,10 +970,19 @@ function OpinionsBook() {
   );
 }
 
-function EventsSection({ variant = 'home' }: { variant?: 'home' | 'page' }) {
+function EventsSection({ variant = 'home', items }: { variant?: 'home' | 'page'; items?: PublicEvent[] }) {
   const [pressedEvent, setPressedEvent] = useState<number | null>(null);
   const pressTimer = useRef<number | undefined>(undefined);
   const timelineRef = useRef<HTMLDivElement | null>(null);
+  const sourceEvents = items?.length
+    ? items.map((item, index) => ({
+        title: item.title,
+        photo: publicMediaUrl(item.image) || [photos.event, photos.conference, photos.performance][index % 3],
+      }))
+    : events.map((title, index) => ({
+        title,
+        photo: [photos.event, photos.conference, photos.performance][index],
+      }));
 
   const pressEvent = (index: number) => {
     window.clearTimeout(pressTimer.current);
@@ -1057,20 +1141,29 @@ function EventsSection({ variant = 'home' }: { variant?: 'home' | 'page' }) {
         <div className="event-timeline shell">
           <svg className="event-timeline__path" viewBox="0 0 1000 190" preserveAspectRatio="none" aria-hidden="true"><path d="M20 95 C180 0 280 190 440 95 S700 0 980 95" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="1400" strokeDashoffset="1400" strokeLinecap="round" /></svg>
           <svg className="event-timeline__path event-timeline__path--secondary" viewBox="0 0 1000 190" preserveAspectRatio="none" aria-hidden="true"><path d="M980 58 C780 205 680 212 510 120 C340 28 190 215 20 125" fill="none" stroke="currentColor" strokeWidth="1.1" strokeDasharray="1400" strokeDashoffset="1400" strokeLinecap="round" /></svg>
-          {events.map((event, index) => <div key={event} className={`event-node event-node--${index + 1}`}><a className={pressedEvent === index ? 'is-pressed' : ''} href="/الفعاليات/" onPointerDown={() => pressEvent(index)}><span className="event-node__index">0{index + 1}</span><span className="event-node__dot" /><span className="event-node__photo"><PhotoImage photo={[photos.event, photos.conference, photos.performance][index]} alt={`صورة رسمية لفعالية: ${event}`} sizes="(max-width: 760px) 70vw, 280px" /></span><h3>{event}</h3><span className="event-node__more">التفاصيل <ArrowIcon /></span></a></div>)}
+          {sourceEvents.map((event, index) => <div key={event.title} className={`event-node event-node--${index + 1}`}><a className={pressedEvent === index ? 'is-pressed' : ''} href="/الفعاليات/" onPointerDown={() => pressEvent(index)}><span className="event-node__index">0{index + 1}</span><span className="event-node__dot" /><span className="event-node__photo"><PhotoImage photo={event.photo} alt={`صورة رسمية لفعالية: ${event.title}`} sizes="(max-width: 760px) 70vw, 280px" /></span><h3>{event.title}</h3><span className="event-node__more">التفاصيل <ArrowIcon /></span></a></div>)}
         </div>
       </div>
     </section>
   );
 }
 
-function BookShelfSection() {
+function BookShelfSection({ items }: { items: PublicLibraryItem[] }) {
+  const source = items.length
+    ? items.map((item, index) => ({
+        title: item.title,
+        photo: publicMediaUrl(item.cover) || [photos.books, photos.bookRow, photos.shelves][index % 3],
+      }))
+    : libraryBooks.map((title, index) => ({
+        title,
+        photo: [photos.books, photos.bookRow, photos.shelves][index],
+      }));
   return (
     <section className="section section--library shell" id="library">
       <Reveal><div className="section-topline"><SectionHeading kicker="المكتبة الرقمية" title="المكتبة الرقمية" number="07" /><ButtonLink href="/المكتبة-الرقمية/" variant="primary">استكشف المكتبة</ButtonLink></div></Reveal>
       <Reveal delay={110}>
         <div className="bookshelf" role="list" aria-label="عناوين المكتبة الرقمية">
-          {libraryBooks.map((book, index) => <a href="/المكتبة-الرقمية/" className={`book-card book-card--${index + 1}`} key={book} role="listitem"><span className="book-card__spine">AOE · {String(index + 1).padStart(2, '0')}</span><span className="book-card__face"><PhotoImage photo={[photos.books, photos.bookRow, photos.shelves][index]} alt="" sizes="(max-width: 760px) 30vw, 260px" /><span className="book-card__cover-shade" /><i>{String(index + 1).padStart(2, '0')}</i><strong>{book}</strong><small>المكتبة الرقمية</small></span></a>)}
+          {source.map((book, index) => <a href="/المكتبة-الرقمية/" className={`book-card book-card--${index + 1}`} key={book.title} role="listitem"><span className="book-card__spine">AOE · {String(index + 1).padStart(2, '0')}</span><span className="book-card__face"><PhotoImage photo={book.photo} alt="" sizes="(max-width: 760px) 30vw, 260px" /><span className="book-card__cover-shade" /><i>{String(index + 1).padStart(2, '0')}</i><strong>{book.title}</strong><small>المكتبة الرقمية</small></span></a>)}
           <div className="bookshelf__base" />
         </div>
       </Reveal>
@@ -1078,8 +1171,10 @@ function BookShelfSection() {
   );
 }
 
-function PartnersSection() {
-  const partnerLogos = [
+function PartnersSection({ items }: { items: PublicPartner[] }) {
+  const partnerLogos = items.length
+    ? items.map(partnerLogoFromApi)
+    : [
     { src: '/images/partners/partner-1.png', alt: 'شعار شريك 1' },
     { src: '/images/partners/partner-2.png', alt: 'شعار شريك 2' },
     { src: '/images/partners/partner-3.png', alt: 'شعار شريك 3' },
@@ -1093,7 +1188,7 @@ function PartnersSection() {
         <div className="partner-track">
           {[...partnerLogos, ...partnerLogos].map((logo, index) => (
             <span className="partner-logo" key={`${logo.src}-${index}`}>
-              <img src={logo.src} alt={logo.alt} loading="lazy" />
+              <img src={logo.src} alt={logo.alt} width="160" height="80" loading="lazy" decoding="async" />
             </span>
           ))}
         </div>
@@ -1191,7 +1286,26 @@ function Footer() {
 }
 
 function HomePage() {
-  return <><main id="main-content"><Hero /><CompaniesSection /><PressSection /><TechnologySection /><CultureSection /><OpinionsSection /><EventsSection /><BookShelfSection /><PartnersSection /><NewsletterSection /></main><Footer /></>;
+  const home = usePublicApi<PublicHome>('/home');
+  const homeData = home.data;
+  return (
+    <>
+      <main id="main-content" aria-busy={home.loading}>
+        {home.error && <div className="api-fallback-banner" role="status">تعذر تحميل المحتوى الحي؛ يتم عرض النسخة المحلية المؤقتة.</div>}
+        <Hero home={homeData} />
+        <CompaniesSection items={homeData?.companies || []} />
+        <PressSection />
+        <TechnologySection items={homeData?.technology_articles || []} />
+        <CultureSection items={homeData?.culture_articles || []} />
+        <OpinionsSection items={homeData?.opinions || []} />
+        <EventsSection items={homeData?.events || []} />
+        <BookShelfSection items={homeData?.library_items || []} />
+        <PartnersSection items={homeData?.partners || []} />
+        <NewsletterSection />
+      </main>
+      <Footer />
+    </>
+  );
 }
 
 function Breadcrumb({ title }) {
@@ -1407,7 +1521,7 @@ function TechnologyArticleGrid({ items }: { items: Article[] }) {
   );
 }
 
-function AboutPage() {
+function AboutPage({ apiPage }: { apiPage?: PublicPage | null }) {
   const [activePillar, setActivePillar] = useState(2);
   const [pillarsPaused, setPillarsPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -1444,24 +1558,29 @@ function AboutPage() {
     event.currentTarget.style.setProperty('--frame-y', '0px');
   };
 
+  const apiBlocks = apiPage?.blocks || [];
+  const blockByKey = new Map(apiBlocks.map((block) => [block.key, block]));
+  const mission = blockByKey.get('mission');
+  const vision = blockByKey.get('vision');
+  const identity = blockByKey.get('identity');
   const pillars = [
     {
       title: 'رسالتنا',
-      text: 'نؤمن أن الإبداع العربي هو المحرك الجديد للنمو، وأن الاستثمار في العقول هو الطريق إلى اقتصاد مستدام ومستقبل مزدهر.',
+      text: mission?.body || mission?.heading || 'نؤمن أن الإبداع العربي هو المحرك الجديد للنمو، وأن الاستثمار في العقول هو الطريق إلى اقتصاد مستدام ومستقبل مزدهر.',
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13" /><path d="m22 2-7 20-4-9-9-4Z" /></svg>
       )
     },
     {
       title: 'رؤيتنا',
-      text: 'أن نكون المرجع العربي الأول والمرتكز الاستراتيجي للأثر الاقتصادي العربي، وبناء الاقتصاد الإبداعي في العالم العربي والمجتمع العالمي.',
+      text: vision?.body || vision?.heading || 'أن نكون المرجع العربي الأول والمرتكز الاستراتيجي للأثر الاقتصادي العربي، وبناء الاقتصاد الإبداعي في العالم العربي والمجتمع العالمي.',
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" /><circle cx="12" cy="12" r="3" /></svg>
       )
     },
     {
       title: 'هويتنا',
-      text: 'الحاضنة العربية الأولى المختصة في الاستثمار وتطوير مجالات الإبداع والفكر والفنون والتكنولوجيا وتحويلها إلى رافد اقتصادي يخدم الإنسان والمجتمع.',
+      text: identity?.body || identity?.heading || 'الحاضنة العربية الأولى المختصة في الاستثمار وتطوير مجالات الإبداع والفكر والفنون والتكنولوجيا وتحويلها إلى رافد اقتصادي يخدم الإنسان والمجتمع.',
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.5-.5 3-1.5 4.5" /><path d="M14.5 13.5c0 2.5-1 5-3 7" /><path d="M5.5 15.5C5 13.7 5 11.8 5.5 10a6.5 6.5 0 0 1 13 0c.5 2.1.4 4.2-.2 6" /><path d="M8 8.5a4.5 4.5 0 0 1 9 0c.3 2.5.1 5.1-.7 7.5" /><path d="M12 2a10 10 0 0 0-8 4" /><path d="M20 6a10 10 0 0 1 2 6" /></svg>
       )
@@ -1474,11 +1593,12 @@ function AboutPage() {
     <div className="about-page">
       <section className="about-page__intro" aria-labelledby="about-title">
         <div className="about-page__copy">
-          <Breadcrumb title="من نحن" />
+          <Breadcrumb title={apiPage?.title || 'من نحن'} />
           <div className="about-page__heading">
-            <h1 id="about-title">من نحن</h1>
+            <h1 id="about-title">{apiPage?.title || 'من نحن'}</h1>
             <span aria-hidden="true" />
           </div>
+          {apiPage?.meta_description && <p className="about-page__paragraph">{apiPage.meta_description}</p>}
           <p className="about-page__paragraph"><strong>شركة الاقتصاد البرتقالي العربي</strong> هي الكيان الأول الذي يسعى إلى إحياء القيمة الحقيقية للإبداع العربي، وتحويل الأفكار الإبداعية والابتكارات إلى قوة اقتصادية مستدامة ومؤثرة في السوق العربي والعالمي.</p>
           <p className="about-page__paragraph">نؤمن بعمق أن الأمة التي تمتلك العقول المبدعة لا تحتاج إلى الاعتماد على الاقتصادات التقليدية فقط؛ بل يمكنها أن تكون القوة الدافعة للابتكار والإبداع المستدام، وأن تحقق لأنفسها مكانة وازنة في الاقتصاد العالمي.</p>
           <p className="about-page__paragraph">تأسست الشركة برؤية طموحة وتسعى إلى خلق جسور بين العقول والابتكار والقدرات الإبداعية، لبناء اقتصاد عربي قائم على المعرفة والإبداع وثقافة الإبداع المستدامة.</p>
@@ -1522,14 +1642,25 @@ function AboutPage() {
 
 function InnerPage({ meta }: { meta: PageMeta }) {
   const title = meta.title;
+  const aboutPage = usePublicApi<PublicPage>(meta.kind === 'about' ? `/pages/${encodeURIComponent('من-نحن')}` : null);
+  const pressArticles = usePublicApi<PublicArticle[]>(meta.kind === 'press' ? '/articles?section=press&per_page=6' : null);
+  const technologyArticlesApi = usePublicApi<PublicArticle[]>(meta.kind === 'technology' ? '/articles?section=technology&per_page=6' : null);
+  const cultureArticlesApi = usePublicApi<PublicArticle[]>(meta.kind === 'culture' ? '/articles?section=culture&per_page=18' : null);
+  const opinionItems = usePublicApi<PublicOpinion[]>(meta.kind === 'opinions' ? '/opinions?per_page=20' : null);
+  const eventItems = usePublicApi<PublicEvent[]>(meta.kind === 'events' ? '/events?per_page=20' : null);
+  const libraryItems = usePublicApi<PublicLibraryItem[]>(meta.kind === 'library' ? '/library-items?per_page=20' : null);
+  const companyItems = usePublicApi<PublicCompany[]>(meta.kind === 'companies' ? '/companies?per_page=20' : null);
   if (meta.kind === 'companies') {
+    const apiCompanies = companyItems.data?.map(companyFromApi) || [];
+    const companies = apiCompanies.length ? apiCompanies : technologyArticles;
     return (
       <>
         <main id="main-content" className="companies-page">
           <section className="companies-hero shell" aria-labelledby="companies-title">
             <Breadcrumb title={title} />
             <div className="companies-hero__heading"><h1 id="companies-title">{title}</h1></div>
-            <CompaniesSlider items={technologyArticles} />
+            <ApiStateLine loading={companyItems.loading} error={companyItems.error} />
+            <CompaniesSlider items={companies} />
           </section>
           <NewsletterSection />
         </main>
@@ -1541,16 +1672,32 @@ function InnerPage({ meta }: { meta: PageMeta }) {
   if (meta.kind === 'empty') {
     body = <div className="empty-content"><span className="empty-content__symbol">＋</span><h2>[TODO-CONTENT]</h2><p>لا توجد منشورات منشورة في صفحة شركاتنا حاليًا على الموقع الأصلي.</p></div>;
   } else if (meta.kind === 'press') {
-    body = <ArticleGrid items={featuredArticles} />;
+    const apiPress = pressArticles.data?.map((item, index) => articleFromApi(item, index)) || [];
+    body = (
+      <>
+        <ApiStateLine loading={pressArticles.loading} error={pressArticles.error} />
+        <ArticleGrid items={apiPress.length ? apiPress : featuredArticles} />
+      </>
+    );
   } else if (meta.kind === 'technology') {
-    body = <TechnologyPile items={technologyArticles} />;
+    const apiTechnology = technologyArticlesApi.data?.map((item, index) => articleFromApi(item, index)) || [];
+    body = (
+      <>
+        <ApiStateLine loading={technologyArticlesApi.loading} error={technologyArticlesApi.error} />
+        <TechnologyPile items={apiTechnology.length ? apiTechnology : technologyArticles} />
+      </>
+    );
   } else if (meta.kind === 'culture') {
-    const items = culturePageArticles.map((title, index) => ({ title, href: '/الثقافة-والفن/', category: 'الاقتصاد البرتقالي', visual: ['art', 'ornament', 'book', 'idea'][index % 4] }));
+    const apiCulture = cultureArticlesApi.data?.map((item, index) => articleFromApi(item, index)) || [];
+    const items = apiCulture.length
+      ? apiCulture
+      : culturePageArticles.map((title, index) => ({ title, href: '/الثقافة-والفن/', category: 'الاقتصاد البرتقالي', visual: ['art', 'ornament', 'book', 'idea'][index % 4] }));
     return (
       <>
         <main id="main-content" className="culture-gallery-page">
           <CulturePageHero />
           <div className="shell culture-gallery-page__content">
+            <ApiStateLine loading={cultureArticlesApi.loading} error={cultureArticlesApi.error} />
             <CultureGallery items={items} />
           </div>
           <NewsletterSection />
@@ -1559,9 +1706,19 @@ function InnerPage({ meta }: { meta: PageMeta }) {
       </>
     );
   } else if (meta.kind === 'opinions') {
-    body = <Reveal variant="fade"><OpinionsBook /></Reveal>;
+    body = (
+      <>
+        <ApiStateLine loading={opinionItems.loading} error={opinionItems.error} />
+        <Reveal variant="fade"><OpinionsBook items={opinionItems.data || []} /></Reveal>
+      </>
+    );
   } else if (meta.kind === 'events') {
-    const eidEvents = [
+    const eidEvents = eventItems.data?.length
+      ? eventItems.data.map((item, index) => ({
+          title: item.title,
+          photo: publicMediaUrl(item.image) || [photos.performance, photos.event, photos.conference][index % 3],
+        }))
+      : [
       {
         title: 'افتتاح مشروع',
         photo: photos.performance
@@ -1577,6 +1734,7 @@ function InnerPage({ meta }: { meta: PageMeta }) {
     ];
     body = (
       <div className="inner-events inner-events--eid">
+        <ApiStateLine loading={eventItems.loading} error={eventItems.error} />
         {eidEvents.map((event, index) => (
           <Reveal key={event.title} delay={index * 80}>
             <a className="inner-event" href="/الفعاليات/" aria-label={`تفاصيل فعالية ${event.title}`}>
@@ -1667,4 +1825,4 @@ function App() {
   return <div className={`app-shell ${isHome ? 'app-shell--home' : 'app-shell--interior'} ${meta?.kind === 'about' ? 'app-shell--about' : ''} ${meta?.kind === 'culture' ? 'app-shell--culture' : ''}`}><Header chatOpen={chatOpen} onChatToggle={() => setChatOpen((open) => !open)} />{isHome ? <HomePage /> : meta ? <InnerPage meta={meta} /> : isArticle ? <ArticlePage /> : <HomePage />}{meta?.kind !== 'culture' && <FloatingChatbot isOpen={chatOpen} onToggle={() => setChatOpen((open) => !open)} />}</div>;
 }
 
-export default App;
+export default React.memo(App);

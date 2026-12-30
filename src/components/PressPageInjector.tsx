@@ -30,12 +30,32 @@ export default function PressPageInjector() {
     const rings = document.createElement('div');
     rings.className = 'press-rings';
     rings.setAttribute('aria-hidden', 'true');
-    rings.innerHTML = '<span></span><span></span>';
+    rings.append(document.createElement('span'), document.createElement('span'));
     wrapper.appendChild(rings);
 
     const header = document.createElement('header');
     header.className = 'press-header';
-    header.innerHTML = '<nav class="breadcrumb"><a href="/">الرئيسية</a><span>/</span><strong>صحافة الاقتصاد البرتقالي</strong></nav><div class="press-title-row"><h1>صحافة الاقتصاد البرتقالي</h1><span class="press-title-line" aria-hidden="true"></span></div><p>الاقتصاد البرتقالي العربي</p>';
+    const breadcrumb = document.createElement('nav');
+    breadcrumb.className = 'breadcrumb';
+    const homeLink = document.createElement('a');
+    homeLink.href = '/';
+    homeLink.textContent = 'الرئيسية';
+    const separator = document.createElement('span');
+    separator.textContent = '/';
+    const current = document.createElement('strong');
+    current.textContent = 'صحافة الاقتصاد البرتقالي';
+    breadcrumb.append(homeLink, separator, current);
+    const titleRow = document.createElement('div');
+    titleRow.className = 'press-title-row';
+    const title = document.createElement('h1');
+    title.textContent = 'صحافة الاقتصاد البرتقالي';
+    const titleLine = document.createElement('span');
+    titleLine.className = 'press-title-line';
+    titleLine.setAttribute('aria-hidden', 'true');
+    titleRow.append(title, titleLine);
+    const subtitle = document.createElement('p');
+    subtitle.textContent = 'الاقتصاد البرتقالي العربي';
+    header.append(breadcrumb, titleRow, subtitle);
     wrapper.appendChild(header);
 
     const carousel = document.createElement('div');
@@ -48,12 +68,24 @@ export default function PressPageInjector() {
     previousButton.type = 'button';
     previousButton.className = 'press-carousel__arrow press-carousel__arrow--right';
     previousButton.setAttribute('aria-label', 'المقال السابق');
-    previousButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+    const previousIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    previousIcon.setAttribute('aria-hidden', 'true');
+    previousIcon.setAttribute('viewBox', '0 0 24 24');
+    const previousPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    previousPath.setAttribute('d', 'M9 5l7 7-7 7');
+    previousIcon.appendChild(previousPath);
+    previousButton.appendChild(previousIcon);
     const nextButton = document.createElement('button');
     nextButton.type = 'button';
     nextButton.className = 'press-carousel__arrow press-carousel__arrow--left';
     nextButton.setAttribute('aria-label', 'المقال التالي');
-    nextButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+    const nextIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    nextIcon.setAttribute('aria-hidden', 'true');
+    nextIcon.setAttribute('viewBox', '0 0 24 24');
+    const nextPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    nextPath.setAttribute('d', 'M15 5l-7 7 7 7');
+    nextIcon.appendChild(nextPath);
+    nextButton.appendChild(nextIcon);
     carousel.append(previousButton, nextButton, track, dots);
     wrapper.appendChild(carousel);
 
@@ -94,8 +126,27 @@ export default function PressPageInjector() {
         card.tabIndex = 0;
         card.setAttribute('role', position === 0 ? 'link' : 'button');
         card.setAttribute('aria-label', position === 0 ? `فتح المقال: ${article.title}` : `عرض المقال: ${article.title}`);
-        card.innerHTML = `<div class="press-card__media"><img src="${photos[article.visual || 'orbit'] || photos.orbit}" alt=""><span class="press-card__badge">${article.category || 'الأخبار'}</span></div><h2>${article.title}</h2>`;
-        const open = () => { if (position === 0) window.location.href = article.href; else activate(index); };
+        const media = document.createElement('div');
+        media.className = 'press-card__media';
+        const image = document.createElement('img');
+        image.src = photos[article.visual || 'orbit'] || photos.orbit;
+        image.alt = '';
+        const badge = document.createElement('span');
+        badge.className = 'press-card__badge';
+        badge.textContent = article.category || 'الأخبار';
+        media.append(image, badge);
+        const cardTitle = document.createElement('h2');
+        cardTitle.textContent = article.title;
+        card.append(media, cardTitle);
+        const open = () => {
+          if (position !== 0) {
+            activate(index);
+            return;
+          }
+          if (article.href.startsWith('/') && !article.href.startsWith('//')) {
+            window.location.assign(article.href);
+          }
+        };
         card.addEventListener('click', open);
         card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') open(); });
         track.appendChild(card);
@@ -107,7 +158,7 @@ export default function PressPageInjector() {
         dot.className = `press-dot ${index === active ? 'is-active' : ''}`;
         dot.setAttribute('aria-label', `المقال ${index + 1}: ${article.title}`);
         if (index === active) dot.setAttribute('aria-current', 'true');
-        dot.innerHTML = '<span></span>';
+        dot.appendChild(document.createElement('span'));
         dot.addEventListener('click', () => activate(index));
         dots.appendChild(dot);
       });

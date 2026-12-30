@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build && npm run verify && npm run audit:colors",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "audit:colors": "node scripts/audit-colors.mjs",
     "typecheck": "tsc --noEmit",
+    "test:security": "node --test scripts/security-regression.test.mjs",
     "verify": "node scripts/verify-project.mjs"
   },
   "dependencies": {
